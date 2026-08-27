@@ -4,8 +4,10 @@ import org.springframework.stereotype.Service;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.lagrange.models.NetworkStatEntity;
+import com.lagrange.models.SecurityEventEntity;
 import com.lagrange.models.SystemMetricEntity;
 import com.lagrange.repositories.NetworkStatRepository;
+import com.lagrange.repositories.SecurityEventRepository;
 import com.lagrange.repositories.SystemMetricRepository;
 import com.lagrange.telemetry.grpc.AgentMessage;
 
@@ -14,16 +16,21 @@ public class TelemetryService {
 
     private final SystemMetricRepository systemMetricRepository;
     private final NetworkStatRepository networkStatRepository;
+    private final SecurityEventRepository securityEventRepository; // 1. Added Security Repo
 
-    public TelemetryService(SystemMetricRepository systemMetricRepository, NetworkStatRepository networkStatRepository) {
+    // 2. Updated Constructor
+    public TelemetryService(SystemMetricRepository systemMetricRepository, 
+                            NetworkStatRepository networkStatRepository,
+                            SecurityEventRepository securityEventRepository) {
         this.systemMetricRepository = systemMetricRepository;
         this.networkStatRepository = networkStatRepository;
+        this.securityEventRepository = securityEventRepository;
     }
 
     public void processTelemetry(byte[] payload) {
         try {
             AgentMessage message = AgentMessage.parseFrom(payload);
-            StringBuilder log = new StringBuilder(); // Create a StringBuilder
+            StringBuilder log = new StringBuilder(); 
 
             log.append("\n=== NEW TELEMETRY RECEIVED ===\n");
             log.append("Agent ID : ").append(message.getAgentId()).append("\n");
@@ -64,7 +71,17 @@ public class TelemetryService {
                     break;
                     
                 case SECURITY_EVENT:
-                    log.append("Data Type: SECURITY EVENT (Not saving yet)\n");
+                    // 3. Save Security Events!
+                    log.append("Data Type: SECURITY EVENT (Saving to Database...)\n");
+                    
+                    SecurityEventEntity secEntity = new SecurityEventEntity();
+                    secEntity.setAgentId(message.getAgentId());
+                    secEntity.setTimestampMs(message.getTimestampMs());
+                    secEntity.setDescription(message.getSecurityEvent().getDescription());
+                    
+                    securityEventRepository.save(secEntity);
+                    
+                    log.append("Status   : SUCCESSFULLY SAVED!\n");
                     break;
                     
                 case PAYLOAD_NOT_SET:
@@ -73,7 +90,7 @@ public class TelemetryService {
             }
             log.append("==============================\n");
 
-            System.out.print(log.toString());  // Print the entire uninterrupted block to the terminal at once
+            System.out.print(log.toString()); 
 
         } catch (InvalidProtocolBufferException e) {
             System.err.println(">>> ERROR: Failed to parse telemetry data! " + e.getMessage());
